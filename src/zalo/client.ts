@@ -1,12 +1,16 @@
 import { Zalo, LoginQRCallbackEventType } from 'zca-js';
 import type { LoginQRCallback } from 'zca-js';
 import { existsSync, readFileSync, writeFileSync, statSync } from 'fs';
+import os from 'os';
+import path from 'path';
 import { imageSizeFromFile } from 'image-size/fromFile';
 import qrcode from 'qrcode-terminal';
 import { config } from '../config.js';
 import type { ZaloAPI } from './types.js';
+import { markListenerStopped } from './keepalive.js';
 
-const QR_IMAGE_PATH = '/tmp/zalo-qr.png';
+// Linux: /tmp/zalo-qr.png. Windows: thư mục tạm của tài khoản
+const QR_IMAGE_PATH = path.join(os.tmpdir(), 'zalo-qr.png');
 
 let _api: ZaloAPI | null = null;
 
@@ -49,7 +53,7 @@ function saveCredentials(data: { cookie: unknown; imei: string; userAgent: strin
     writeFileSync(
       config.zalo.credentialsPath,
       JSON.stringify({ imei: data.imei, cookie: data.cookie, userAgent: data.userAgent }, null, 2),
-      'utf8',
+      { encoding: 'utf8', mode: 0o600 },   // phiên đăng nhập, chỉ tài khoản chạy bot đọc được
     );
     console.log(`[Zalo] Credentials saved → ${config.zalo.credentialsPath}`);
   } catch (err) {
@@ -161,12 +165,33 @@ export async function getZaloApi(): Promise<ZaloAPI> {
 }
 
 /**
+ * Dừng listener của API Zalo đang chạy (nếu có).
+ *
+ * BẮT BUỘC gọi trước khi thay bằng instance mới. Trước đây `triggerQRLogin`
+ * chỉ gán `_api = null` — listener cũ vẫn tiếp tục chạy trên instance cũ, và
+ * `setupZaloHandler` lại đăng ký thêm listener trên instance mới. Login 3 lần
+ * → mỗi tin nhắn Zalo được forward sang Telegram 3 lần.
+ */
+export function stopCurrentZaloApi(): void {
+  const old = _api;
+  _api = null;
+  if (!old) return;
+  try {
+    markListenerStopped(old);      // keepalive.ts: phiên mình chủ động dừng thì KHÔNG tự nối lại
+    old.listener?.stop?.();
+    console.log('[Zalo] Đã dừng listener của phiên cũ.');
+  } catch (err) {
+    console.warn('[Zalo] Không dừng được listener cũ (bỏ qua):', err);
+  }
+}
+
+/**
  * Trigger a fresh QR login (e.g. from /login Telegram command).
  * Resets the cached API so the next `getZaloApi()` call will re-initialise.
  * Accepts optional hooks so the caller can forward QR images / status updates.
  */
 export async function triggerQRLogin(hooks: QRLoginHooks = {}): Promise<ZaloAPI> {
-  _api = null;
+  stopCurrentZaloApi();
   const zalo = new Zalo(ZALO_OPTIONS);
   _api = await runQRLogin(zalo, hooks);
   return _api;

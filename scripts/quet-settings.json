@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(scripts/cc *)",
+      "Read(/@GOC@/data/**)",
+      "Read(/@GOC@/tmp/claude/**)",
+      "Edit(/@GOC@/tmp/claude/**)"
+    ],
+    "deny": [
+      "Read(/@GOC@/.env)",
+      "Read(/@GOC@/.env.*)",
+      "Read(/@GOC@/credentials.json)",
+      "Read(~/.ssh/**)",
+      "Read(~/.claude/**)",
+      "Read(~/.config/**)",
+      "Read(~/backup/**)",
+      "Read(~/mot-moi-data/**)",
+      "Bash(*.env*)",
+      "Bash(*credentials*)",
+      "Bash(*.ssh*)",
+      "Bash(*.claude/*)"
+    ]
+  }
+}

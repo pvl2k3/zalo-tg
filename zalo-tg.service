@@ -1,27 +1,25 @@
+# Dịch vụ systemd cho zalo-tg. Chạy bằng tài khoản thường, không chạy bằng root.
+# Đừng chép tay: lệnh trong README.md (mục "Cho bot chạy suốt ngày") tự thay @TAI_KHOAN@, @THU_MUC@, @NODE@.
 [Unit]
-Description=Zalo–Telegram Bridge Bot
+Description=Zalo-Telegram bridge
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=root
-WorkingDirectory=/root/zalo-tg
-EnvironmentFile=/root/zalo-tg/.env
+User=@TAI_KHOAN@
+WorkingDirectory=@THU_MUC@
+Environment=NODE_ENV=production TZ=Asia/Ho_Chi_Minh
+ExecStart=@NODE@ dist/index.js
 
-# Build first, then run compiled JS (tiết kiệm RAM hơn tsx)
-ExecStartPre=/usr/bin/npm run build
-ExecStart=/usr/bin/node dist/index.js
-
+# Bot tự thoát để khởi động lại khi mất kết nối Zalo quá lâu hoặc khi chủ gõ /khoidonglai, nên phải là always
 Restart=always
 RestartSec=5
+UMask=0077
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=zalo-tg
-
-# Giới hạn nhẹ để không chiếm hết tài nguyên
-MemoryMax=512M
-CPUQuota=50%
+MemoryMax=1G
 
 [Install]
 WantedBy=multi-user.target

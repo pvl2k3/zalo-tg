@@ -1,1 +1,4 @@
-*.mp4 filter=lfs diff=lfs merge=lfs -text
+* text=auto eol=lf
+# Luu san CRLF: tep .bat xuong dong kieu LF thi cmd cua Windows de chay sai, ke ca khi tai tung tep
+*.bat -text
+*.ps1 -text

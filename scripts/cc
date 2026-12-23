@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# CỔNG LỆNH DUY NHẤT cho Claude quét việc trên VPS (scripts/quet-viec-vps.sh).
+# Claude chỉ được phép chạy `scripts/cc <lệnh>` — không shell tự do, không mạng. Mỗi lệnh ở đây
+# gọi đúng MỘT script có sẵn của dự án. File đầu vào chỉ nhận trong tmp/claude/ (Claude ghi bằng Write).
+# Lý do: nội dung tin nhắn Zalo là dữ liệu không tin cậy; nếu có tin "dụ" Claude chạy lệnh lạ thì cũng không chạy được.
+set -uo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+
+need_file() {
+  local f="${1:-}"
+  case "$f" in tmp/claude/*) ;; *) echo "LỖI: file phải nằm trong tmp/claude/ (nhận: '$f')"; exit 2;; esac
+  case "$f" in *..*) echo "LỖI: đường dẫn không hợp lệ"; exit 2;; esac
+  [ -f "$f" ] || { echo "LỖI: không thấy file $f — ghi file bằng Write trước"; exit 2; }
+}
+
+case "${1:-}" in
+  bot)
+    python3 - <<'PY'
+import json, time
+try:
+    s = json.load(open('data/todo-backfill-state.json', encoding='utf-8'))
+    print('Bot ghi "còn sống" lần cuối: %.1f phút trước' % ((time.time()*1000 - s['lastAliveTs'])/60000))
+except Exception as e:
+    print('LỖI: không đọc được data/todo-backfill-state.json (%s)' % e)
+PY
+    echo "Dịch vụ bot: $(systemctl is-active zalo-tg 2>/dev/null || echo khong-ro)"
+    ;;
+  hoi-list)
+    python3 scripts/hoi-tra-loi.py list
+    ;;
+  hoi-tim)
+    need_file "${2:-}"
+    node scripts/hoi.mjs < "$2" 2>&1
+    ;;
+  hoi-tra)
+    id="${2:-}"
+    [[ "$id" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "LỖI: id không hợp lệ"; exit 2; }
+    need_file "${3:-}"
+    python3 scripts/hoi-tra-loi.py tra "$id" < "$3"
+    ;;
+  export)
+    f=data/todo-export-latest.txt
+    if [ -f tmp/claude/.da-export ] && [ -n "$(find tmp/claude/.da-export -mmin -10)" ] && [ -f "$f" ]; then
+      rm -f tmp/claude/.da-export; out=""; rc=0     # quet-viec-vps.sh vừa xuất xong → dùng lại, không xuất lần hai
+    else
+      out=$(python3 scripts/todo-export.py 2>&1); rc=$?
+    fi
+    if [ $rc -ne 0 ] || [ ! -f "$f" ]; then echo "$out" | tail -20; echo "LỖI: todo-export.py thoát mã $rc"; exit 1; fi
+    echo "ĐÃ XUẤT → $f: $(wc -l < "$f") dòng, $(wc -c < "$f") byte. Đọc HẾT file này bằng Read (offset/limit), tới dòng cuối."
+    echo "--- 12 dòng đầu:"
+    head -12 "$f"
+    ;;
+  submit)
+    need_file "${2:-}"
+    python3 scripts/todo-submit.py < "$2"
+    ;;
+  inbox)
+    sleep 45
+    echo "== data/todo-inbox (file CHƯA được bot nhận):"
+    find data/todo-inbox -maxdepth 1 -type f -printf '%f\n' | sort
+    echo "== data/todo-inbox/done (5 file mới nhất):"
+    ls -1t data/todo-inbox/done 2>/dev/null | sed -n 1,5p   # sed đọc hết đầu vào nên không bị SIGPIPE như head
+    ;;
+  bao)
+    need_file "${2:-}"
+    python3 scripts/bao-chu.py < "$2"
+    ;;
+  *)
+    cat <<'TXT'
+Dùng: scripts/cc <lệnh>
+  bot                              phút từ lần cuối bot còn sống + trạng thái dịch vụ
+  hoi-list                         câu hỏi /hoi đang chờ
+  hoi-tim tmp/claude/<f>.json      tra kho tin (file = mảng lệnh JSON của hoi.mjs)
+  hoi-tra <id> tmp/claude/<f>.txt  nộp câu trả lời /hoi
+  export                           xuất tin từ lần quét trước → data/todo-export-latest.txt
+  submit tmp/claude/<f>.json       nộp kết quả quét
+  inbox                            đợi 45 giây rồi xem bot đã nhận file nộp chưa
+  bao tmp/claude/<f>.txt           báo cho chủ qua chat riêng với bot
+TXT
+    exit 2
+    ;;
+esac

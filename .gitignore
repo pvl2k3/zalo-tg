@@ -1,27 +1,29 @@
-# Dependencies
 node_modules/
-
-# Build output
 dist/
 
-# Environment & secrets — KHÔNG commit các file này
+# Bí mật và phiên đăng nhập: KHÔNG BAO GIỜ đưa lên
 .env
+.env.*
+!.env.example
 credentials.json
 *.json.bak
 
-# Dữ liệu runtime
-data/topics.json
-data/*.json
+# Dữ liệu chạy thật (tin nhắn, ảnh, tên người)
+data/
+data-truoc-*/
+backup/
+_backup-*/
 tmp/
-
-# Logs
+logs/
 *.log
-npm-debug.log*
+messages.db*
 
-# macOS
-.DS_Store
+# Whisper (nặng, mỗi máy tự cài)
+tools/whisper/
 
-# Editor
+.claude/
 .vscode/
 .idea/
-logs/
+.DS_Store
+__pycache__/
+*.pyc

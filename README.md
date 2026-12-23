@@ -1,247 +1,256 @@
-*Vietnamese version: [README.vi.md](README.vi.md)*
-
-
 # zalo-tg
 
-## Setup Video
+Bot nối Zalo với Telegram. Mỗi cuộc trò chuyện Zalo thành một chủ đề riêng trong nhóm Telegram của bạn: đọc, trả lời, gửi ảnh, tệp, tin thoại ngay từ Telegram. Kèm bảng nhắc việc tự lọc từ tin nhắn và lệnh hỏi AI trên kho tin cũ.
 
-<video src="REC-20260510162634.mp4" controls width="100%"></video>
+Bản này phát triển tiếp từ [williamcachamwri/zalo-tg](https://github.com/williamcachamwri/zalo-tg) (giấy phép MIT). Lịch sử của dự án gốc giữ nguyên trong kho này. Muốn có app riêng trên máy tính và điện thoại thì xem [pvl2k3/mot-moi](https://github.com/pvl2k3/mot-moi).
 
-A bidirectional message bridge between **Zalo** and **Telegram**, implemented in TypeScript on Node.js. Each Zalo conversation (direct message or group) is mapped to a dedicated Forum Topic inside a Telegram supergroup, providing full message synchronisation across both platforms.
+## Đọc trước khi cài
 
----
+1. **Zalo cấm phần mềm như thế này.** [Điều khoản Zalo](https://zalo.vn/dieukhoan/) mục 4.7 không cho đăng nhập bằng phần mềm của bên thứ ba mà họ không cấp quyền, và Zalo có quyền khoá tài khoản vi phạm. **Nick có thể bị khoá.** Thử bằng nick phụ trước. Không gửi tin hàng loạt.
+2. **Ai ở trong nhóm Telegram đó đều đọc được tin Zalo và nhắn được bằng nick của bạn.** Để nhóm riêng tư, chỉ có bạn và bot.
+3. **Tin nhắn Zalo sẽ nằm trên máy chủ của Telegram.** Khung chat với bot không mã hoá đầu cuối.
+4. Tệp `.env`, `credentials.json` và thư mục `data` ngang với mật khẩu. Đừng gửi cho ai, đừng đưa lên GitHub.
+5. Phần AI gửi tin nhắn tới Anthropic (Claude). Không bật thì bot không gửi gì cho AI.
+6. Phần mềm cho không, không bảo hành. Bạn tự chịu rủi ro khi dùng.
 
-## Table of Contents
+## Khác bản gốc
 
-- [Architecture](#architecture)
-- [Features](#features)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Configuration](#configuration)
-- [Running](#running)
-- [Bot Commands](#bot-commands)
-- [Project Structure](#project-structure)
-- [Security Considerations](#security-considerations)
-- [License](#license)
+- Tin cũ nằm trong SQLite, khởi động lại không mất liên kết trả lời. Lúc bot tắt mà có tin thì bật lại bot tự lấy bù.
+- Tệp lớn tới 2 GB (bản gốc bị giới hạn 20 MB và 50 MB của Telegram dành cho bot).
+- Bảng việc cần làm, nhắc việc, đồng bộ với Google Sheet.
+- `/hoi`: hỏi AI trên toàn bộ tin đã lưu.
+- Chép tin thoại ra chữ bằng Whisper, chạy trên máy của bạn.
+- Cổng nội bộ cho app Một mối, chỉ chương trình chạy cùng tài khoản trên cùng máy vào được.
 
----
+## Cần có
 
-## Architecture
+- Máy chạy suốt ngày: máy chủ Linux (nên dùng) hoặc máy tính Windows. RAM 1 GB là đủ cho phần chính.
+- Node.js 22.13 trở lên và `ffmpeg`. Bài thử đã chạy trên 22.24 và 24.
+- Một nick Zalo, một tài khoản Telegram.
 
-The bridge operates as a single long-running Node.js process that simultaneously maintains:
+## Cài đặt
 
-1. **A Telegram bot** (via [Telegraf](https://github.com/telegraf/telegraf)) connected to the Bot API using long polling.
-2. **A Zalo client** (via [zca-js](https://github.com/VolunteerSVD/zca-js)) connected to Zalo's internal WebSocket API.
+Làm bằng tài khoản thường, không dùng `root`.
 
-Both sides communicate through a set of in-memory and on-disk stores that maintain bidirectional mappings between Telegram message IDs and Zalo message IDs. This enables features such as reply chaining, message recall, and reaction forwarding.
+### Bước 1. Tạo bot và nhóm trên Telegram
 
-```
- Zalo WebSocket API
-        |
-   zalo/client.ts         (authentication, session management)
-        |
-   zalo/handler.ts        (decode incoming Zalo events → Telegram)
-        |
-   store.ts               (msgStore, sentMsgStore, pollStore,
-        |                  mediaGroupStore, zaloAlbumStore,
-        |                  userCache, friendsCache, topicStore)
-        |
-   telegram/handler.ts    (decode incoming Telegram updates → Zalo)
-        |
-   Telegram Bot API (long polling)
-```
+1. Nhắn cho [@BotFather](https://t.me/BotFather), gõ `/newbot`, đặt tên. Nó trả về một mã dạng `123456:ABC...`, đó là `TG_TOKEN`.
+2. Tạo một nhóm mới chỉ có bạn. Vào cài đặt nhóm, bật **Chủ đề (Topics)**.
+3. Thêm bot vào nhóm, cho làm **quản trị viên** với các quyền: quản lý chủ đề, xoá tin, ghim tin.
 
-**Topic mapping** (`data/topics.json`) is persisted to disk. All message-ID mappings are kept in memory with LRU-style eviction and are lost on process restart (graceful degradation: reply chains to old messages simply omit the `reply_parameters` field).
+### Bước 2. Tải và biên dịch
 
----
-
-## Features
-
-### Message Types — Zalo to Telegram
-
-| Zalo type (`msgType`) | Telegram output |
-|---|---|
-| `webchat` (plain text) | `sendMessage` with HTML parse mode; mentions wrapped in `<b>` |
-| `chat.photo` | `sendPhoto` (single) or `sendMediaGroup` (album, buffered 600 ms) |
-| `chat.video.msg` | `sendVideo` |
-| `chat.gif` | `sendAnimation` |
-| `share.file` | `sendDocument` with original filename |
-| `chat.voice` | `sendVoice` |
-| `chat.sticker` | `sendSticker` (WebP); falls back to `sendPhoto` if oversized |
-| `chat.doodle` | `sendPhoto` |
-| `chat.recommended` (link) | `sendMessage` with inline link preview |
-| `chat.location.new` | `sendLocation` (native map widget) |
-| `chat.webcontent` — bank card | `sendPhoto` with VietQR image + account details |
-| `chat.webcontent` — generic | `sendMessage` with icon and label |
-| contact card (contactUid) | `sendPhoto` with QR code + name/ID, or `sendMessage` fallback |
-| `group.poll` — create | `sendPoll` + editable score message with lock button |
-| `group.poll` — vote update | Edit score message with updated vote counts and bar chart |
-
-### Message Types — Telegram to Zalo
-
-| Telegram content | Zalo API call |
-|---|---|
-| Text | `sendMessage` |
-| Photo (single) | `sendMessage` with attachment |
-| Photo album (media group) | `sendMessage` with multiple attachments (buffered 500 ms) |
-| Video (single) | `sendMessage` with attachment |
-| Video album (media group) | `sendMessage` with multiple attachments (buffered 500 ms) |
-| Animation / GIF | `sendMessage` with attachment |
-| Document | `sendMessage` with attachment |
-| Voice note (OGG Opus) | Convert to M4A via ffmpeg → `uploadAttachment` → `sendVoice` |
-| Sticker (static WebP) | `sendMessage` with attachment |
-| Sticker (animated / video) | Downloads JPEG thumbnail → `sendMessage` with attachment |
-| Location | `sendLink` with Google Maps URL; fallback to `sendMessage` |
-| Contact | `sendMessage` with name and phone number |
-| Poll | `createPoll` on Zalo + bot-owned non-anonymous clone poll on Telegram |
-
-### Interaction Sync
-
-**Reply chain** — When a Telegram message has `reply_to_message`, the bridge resolves the target to a Zalo `quote` object and passes it to `sendMessage`. Replies to messages originally sent from Telegram to Zalo are resolved via a reverse index in `sentMsgStore`.
-
-**Reactions** — Telegram `message_reaction` updates are mapped through a static emoji table and forwarded via `addReaction`. Zalo reactions are forwarded as a short text reply on Telegram.
-
-**Message recall (undo)** — Zalo `undo` events trigger `deleteMessage` on the mirrored Telegram message. The `/recall` command triggers `api.undo` for messages the bot itself sent.
-
-**Mentions** — Zalo `@mention` spans are wrapped in `<b>` tags on Telegram. Telegram `@username` entities and plain-text `@Name` patterns are resolved to Zalo UIDs via `userCache` and forwarded as `mentions` in `sendMessage`. Captions on photos, videos, and documents are also mention-resolved.
-
-### Poll Synchronisation
-
-- Zalo poll creation → Telegram native poll + editable score message with inline lock button.
-- Telegram poll creation → Zalo `createPoll` + bot-owned non-anonymous clone poll (required for `poll_answer` updates) + editable score message.
-- `poll_answer` events (Telegram side) → `votePoll` on Zalo + immediate score refresh via `getPollDetail`.
-- Zalo votes trigger `group_event` with `boardType=3` → `getPollDetail` → score message edit.
-- Lock button / `stopPoll` → `lockPoll` on Zalo, `stopPoll` on both TG polls, score message updated to show closed state.
-
-### Group Management
-
-- New Zalo group conversation → Forum Topic created automatically on first message received, with the group avatar fetched and pinned as the first message.
-- Group events (join, leave, remove, block) forwarded as italic system messages inside the topic.
-
----
-
-## Requirements
-
-| Dependency | Version | Notes |
-|---|---|---|
-| Node.js | >= 18 | ESM support required |
-| npm | >= 9 | |
-| ffmpeg | any | Must be in `PATH`; used for OGG→M4A voice conversion |
-| Telegram Bot | — | Created via [@BotFather](https://t.me/BotFather) |
-| Telegram Supergroup | — | Forum (Topics) mode enabled; bot must be admin |
-| Zalo account | — | Active account; session stored in `credentials.json` |
-
-**Required bot admin permissions in the Telegram supergroup:**
-- Manage topics (create, edit)
-- Delete messages
-- Pin messages
-- Manage the group (for reactions via `message_reaction` updates)
-
----
-
-## Installation
+Ubuntu, Debian:
 
 ```bash
-git clone https://github.com/williamcachamwri/zalo-tg
-cd zalo-tg
-npm install
-cp .env.example .env
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
+sudo apt-get install -y nodejs git ffmpeg python3
+git clone https://github.com/pvl2k3/zalo-tg.git ~/zalo-tg
+cd ~/zalo-tg && npm ci && npm run build
+cp .env.example .env && chmod 600 .env && nano .env
 ```
 
----
+Điền `TG_TOKEN`, lưu lại (Ctrl+O, Enter, Ctrl+X). Sau này sửa `.env` lúc nào cũng phải khởi động lại bot thì mới có tác dụng.
 
-## Configuration
+### Bước 3. Lấy mã nhóm
 
-Edit `.env`:
-
-```env
-# Telegram Bot token from @BotFather
-TG_TOKEN=123456789:AAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-
-# Telegram supergroup ID (negative integer, e.g. -1001234567890)
-TG_GROUP_ID=-1001234567890
-
-# Directory for persistent data (topics.json, credentials.json)
-# Defaults to ./data if omitted
-DATA_DIR=./data
-```
-
----
-
-## Running
+Gõ `/start` trong nhóm vừa tạo, rồi chạy lệnh sau trên máy chủ:
 
 ```bash
-# Development — hot reload via tsx watch
-npm run dev
+curl -s "https://api.telegram.org/bot$(sed -n 's/^TG_TOKEN=//p' .env)/getUpdates" | grep -o '"id":-100[0-9]*' | sort -u
+```
 
-# Production
-npm run build
+Số bắt đầu bằng `-100` là `TG_GROUP_ID`, điền vào `.env`. Không thấy gì thì gõ `/start` trong nhóm lần nữa rồi chạy lại.
+
+### Bước 4. Chạy thử và đăng nhập Zalo
+
+```bash
 npm start
 ```
 
-On first run with no existing `credentials.json`, send `/login` inside any topic (or the General topic) of the bridged Telegram group. The bot will send a Zalo QR code image; scan it with the Zalo mobile app under **Settings → QR Code Login**.
+Trong nhóm Telegram gõ `/login`, bot gửi mã QR. Mở Zalo trên điện thoại, quét mã, bấm đồng ý. Có tin Zalo mới là chủ đề tự hiện ra. Mỗi nick chỉ có một phiên Zalo Web: mở Zalo Web nơi khác thì bot bị thoát.
 
----
+Lần đầu bot còn lấy bù tin của khoảng 16 giờ trước. Đợi nhật ký hiện dòng `[Backfill→TG] Xong` hoặc yên vài phút rồi mới bấm Ctrl+C để dừng. Khoá lại các tệp chứa phiên đăng nhập rồi sang bước 5:
 
-## Bot Commands
+```bash
+chmod 600 .env credentials.json && chmod 700 data
+```
 
-| Command | Description |
+Trong chat riêng với bot, chỉ quản trị viên của nhóm cầu nối mới gõ `/login` được. Trong nhóm thì ai ở nhóm cũng gõ được, nên đừng thêm người lạ vào nhóm.
+
+### Bước 5. Cho bot chạy suốt ngày
+
+```bash
+sed -e "s#@TAI_KHOAN@#$USER#" -e "s#@THU_MUC@#$PWD#" -e "s#@NODE@#$(command -v node)#" zalo-tg.service | sudo tee /etc/systemd/system/zalo-tg.service >/dev/null
+sudo systemctl daemon-reload && sudo systemctl enable --now zalo-tg
+systemctl status zalo-tg
+```
+
+Xem nhật ký: `journalctl -u zalo-tg -n 50`. Chỉ chạy **một** bot cho mỗi mã `TG_TOKEN`, hai bot chạy cùng lúc sẽ tranh nhau tin.
+
+### Cài trên Windows
+
+1. Cài [Node.js](https://nodejs.org/en/download) và [ffmpeg](https://ffmpeg.org/download.html) (ffmpeg phải nằm trong PATH, hoặc ghi đường dẫn vào `FFMPEG_PATH` trong `.env`).
+2. Ở trang GitHub này bấm **Code**, **Download ZIP**, giải nén, mở cửa sổ lệnh trong thư mục đó.
+3. Chạy lần lượt:
+
+   ```bat
+   npm ci
+   copy .env.example .env
+   notepad .env
+   ```
+
+4. Điền `TG_TOKEN`. Gõ `/start` trong nhóm, mở `https://api.telegram.org/bot<TG_TOKEN>/getUpdates` bằng trình duyệt (thay `<TG_TOKEN>` bằng mã của bạn), tìm số bắt đầu bằng `-100` rồi điền vào `TG_GROUP_ID`. Xong thì xoá địa chỉ đó khỏi lịch sử trình duyệt, vì trong đó có mã bot.
+5. Bấm đúp `run-bot.bat`, rồi gõ `/login` trong nhóm Telegram. Đóng cửa sổ là tắt bot.
+
+Phần quét việc bằng AI chỉ chạy trên Linux.
+
+## Lệnh
+
+Trong nhóm:
+
+| Lệnh | Việc |
 |---|---|
-| `/login` | Initiate Zalo QR code authentication |
-| `/search <query>` | Search Zalo friends list; select a result to create a DM topic |
-| `/recall` | Retract a message sent from Telegram to Zalo (reply to the target message) |
-| `/topic list` | List all active topic–conversation mappings |
-| `/topic info` | Show the Zalo conversation details for the current topic |
-| `/topic delete` | Remove the mapping for the current topic |
+| `/login` | Đăng nhập Zalo bằng QR |
+| `/search tên` | Tìm bạn bè, nhóm Zalo để mở chủ đề |
+| `/addfriend số` | Tìm và kết bạn theo số điện thoại |
+| `/addgroup`, `/joingroup link`, `/leavegroup` | Mở chủ đề cho nhóm, vào nhóm, rời nhóm |
+| `/friendrequests` | Lời mời kết bạn bạn đã gửi, lời mời vào nhóm |
+| `/topic list`, `info`, `delete` | Quản lý chủ đề |
+| `/sync_history` | Lấy khoảng 50 tin gần nhất của các nhóm đã có chủ đề |
+| `/sync_all` | Mở chủ đề cho mọi bạn bè và nhóm. Chậm, dễ bị Zalo để ý, nên tránh |
 
----
+Trong khung chat riêng với bot:
 
-## Project Structure
+| Lệnh | Việc |
+|---|---|
+| `/nhacviec` | Nhận bảng nhắc việc ở khung chat này. Gõ lệnh này trước |
+| `/viec` | Xem việc cần làm. `/viec tatca` xem cả việc hạn xa |
+| `/todo nội dung @thứ 6` | Thêm việc có hạn |
+| `/xong 12`, `/hoan 12 thứ 6` | Đánh dấu xong, hoãn việc số 12 |
+| `/hoi câu hỏi` | Hỏi AI trên kho tin. Phải bật phần AI ở dưới trước |
+| `/tinhtrang`, `/khoidonglai` | Xem bot còn sống không, khởi động lại |
 
-```
-src/
-├── index.ts                  Entry point. Initialises Telegraf, Zalo client,
-│                             attaches both handlers, starts polling.
-├── config.ts                 Reads and validates environment variables.
-├── store.ts                  All in-memory and on-disk state:
-│                               - topicStore      (persisted, topics.json)
-│                               - msgStore        (Zalo msgId ↔ TG message_id)
-│                               - sentMsgStore    (TG→Zalo msgId reverse index)
-│                               - pollStore       (poll ↔ TG poll message mapping)
-│                               - mediaGroupStore (TG media group buffer)
-│                               - zaloAlbumStore  (Zalo album buffer)
-│                               - userCache       (uid ↔ displayName)
-│                               - friendsCache    (friends list, 5-min TTL)
-├── telegram/
-│   ├── bot.ts                Telegraf instance; sets allowedUpdates.
-│   └── handler.ts            Processes all Telegram updates and forwards to Zalo.
-│                             Handles: text, media, voice, sticker, poll, location,
-│                             contact, reaction, callback_query, poll_answer.
-├── zalo/
-│   ├── client.ts             Zalo API initialisation and QR login flow.
-│   ├── types.ts              TypeScript interfaces and ZALO_MSG_TYPES constant.
-│   └── handler.ts            Processes all Zalo listener events and forwards to TG.
-│                             Handles: message (all msgTypes), undo, reaction,
-│                             group_event (join/leave/poll/update_board).
-└── utils/
-    ├── format.ts             HTML escaping, mention application, caption helpers.
-    └── media.ts              Temporary file download, cleanup, OGG→M4A conversion.
+## Phần bật thêm
+
+### File lon
+
+Tệp lớn hơn 20 MB từ Telegram và lớn hơn 50 MB từ Zalo phải đi bằng chính tài khoản Telegram của bạn. Lấy `api_id`, `api_hash` ở https://my.telegram.org/apps rồi chạy:
+
+```bash
+npm run login-tg                    # hỏi số điện thoại và mã, tự ghi vào .env
+node scripts/tao-kenh-kho.mjs       # tạo kênh riêng để trung chuyển tệp
+sudo systemctl restart zalo-tg
 ```
 
----
+Trên Windows bấm đúp `dang-nhap-file-lon.bat`, chạy thêm `node scripts\tao-kenh-kho.mjs` trong cửa sổ lệnh, rồi khởi động lại bot. `TG_SESSION` trong `.env` là chìa khoá tài khoản Telegram của bạn, không đưa cho ai.
 
-## Security Considerations
+### Lọc việc và trả lời `/hoi` bằng Claude
 
-- `.env` and `credentials.json` are listed in `.gitignore` and must never be committed to version control.
-- `credentials.json` contains a Zalo session token equivalent to the account password. Treat it with the same level of protection.
-- The bridge runs as a single-user system: the Telegram group should be private and restricted to trusted members only, as any member can send messages through the bridge.
-- All outbound HTTP requests to Telegram and Zalo use TLS. No credentials are logged.
-- The `/recall` command is unrestricted within the group — any group member can retract messages the bot sent. Restrict bot admin rights or group membership if this is a concern.
+Có hai cách, dùng tài khoản của chính bạn:
 
----
+- **Trả lời ngay:** điền `ANTHROPIC_API_KEY` vào `.env` rồi khởi động lại bot. Anthropic tính tiền theo lượt hỏi. Cách này chỉ dùng cho `/hoi`.
+- **Quét mỗi giờ bằng Claude Code:** cần tài khoản Claude trả tiền. Mỗi lượt đọc tin mới, lọc ra việc cần làm, trả lời các câu `/hoi` đang chờ. Lượt không có tin mới thì không gọi Claude. Không điền `ANTHROPIC_API_KEY` thì `/hoi` đi theo cách này.
 
-## License
+Cách quét mỗi giờ, làm trên Linux. Cài Claude Code và lấy mã đăng nhập dài hạn:
 
-MIT
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+~/.local/bin/claude setup-token
+```
 
----
+Cất mã vừa nhận. Chạy riêng lệnh này, dán mã, bấm Enter rồi Ctrl+D:
+
+```bash
+mkdir -p ~/.config/zalo-tg && (umask 077; cat > ~/.config/zalo-tg/claude-token)
+```
+
+Đặt giờ Việt Nam và lịch quét phút 50 mỗi giờ, từ 7 giờ tới 18 giờ:
+
+```bash
+sudo timedatectl set-timezone Asia/Ho_Chi_Minh && sudo systemctl restart cron
+(crontab -l 2>/dev/null; echo "50 7-18 * * * $HOME/zalo-tg/scripts/quet-viec-vps.sh") | crontab -
+```
+
+Đổi giờ quét thì đổi cả `HOI_QUET_GIO` trong `.env` để bot hẹn đúng giờ. Nhật ký ở `logs/quet`.
+
+Lời dặn cho Claude nằm ở [`scripts/todo-prompt.md`](scripts/todo-prompt.md). Muốn sửa cho hợp công việc của bạn thì chép ra bản riêng rồi sửa bản đó, để lần cập nhật sau không bị đụng:
+
+```bash
+cp scripts/todo-prompt.md data/todo-prompt.md && nano data/todo-prompt.md
+```
+
+Claude chỉ được chạy các lệnh trong [`scripts/cc`](scripts/cc), chỉ đọc được thư mục `data` và `tmp/claude`.
+
+Lời dặn này viết lại cho mọi người dùng chung từ bản chủ dự án đang chạy. Bản viết lại chưa chạy với dữ liệu thật, vài ngày đầu nên soát kết quả.
+
+### Tuỳ chỉnh bảng việc
+
+Tạo tệp `data/todo-config.json`, mục nào không cần thì bỏ:
+
+```json
+{
+  "nguoiQuanTrong": ["Trần Văn Bình"],
+  "boQuaHoiThoai": ["Nhóm tán gẫu"],
+  "guiBangTelegram": true,
+  "nhanTinThang": true
+}
+```
+
+- `nguoiQuanTrong`: việc của những người này luôn lên đầu bảng.
+- `boQuaHoiThoai`: đúng tên cuộc trò chuyện mà bạn không muốn đưa cho Claude đọc.
+- `guiBangTelegram`: `false` thì bot không tự gửi bảng việc lên Telegram, chỉ dùng Google Sheet.
+- `nhanTinThang`: `false` thì nhắn thẳng cho bot không còn thành việc mới, muốn thêm việc phải gõ `/todo` hoặc `/them`.
+- `tuKhoaThanhToan`, `tuKhoaMuaHang`: thay danh sách từ khoá dùng để xếp nhóm thanh toán và mua hàng.
+
+### Bảng việc trên Google Sheet
+
+Làm theo phần đầu tệp [`scripts/google-sheet-apps-script.gs`](scripts/google-sheet-apps-script.gs): dán vào Apps Script của một Sheet mới, đặt mã bí mật, triển khai thành ứng dụng web, rồi điền `TODO_SHEET_URL` và `TODO_SHEET_SECRET` vào `.env` và khởi động lại bot.
+
+### Chép tin thoại ra chữ
+
+Dùng [whisper.cpp](https://github.com/ggml-org/whisper.cpp), mô hình khoảng 570 MB:
+
+```bash
+sudo apt-get install -y cmake g++
+git clone --depth 1 https://github.com/ggml-org/whisper.cpp ~/whisper.cpp && cd ~/whisper.cpp
+cmake -B build -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release && cmake --build build -j2 --target whisper-cli
+bash models/download-ggml-model.sh large-v3-turbo-q5_0
+bash models/download-vad-model.sh silero-v5.1.2
+mkdir -p ~/zalo-tg/tools/whisper/bin && cp build/bin/whisper-cli ~/zalo-tg/tools/whisper/bin/
+mv models/ggml-large-v3-turbo-q5_0.bin models/ggml-silero-v5.1.2.bin ~/zalo-tg/tools/whisper/
+```
+
+App Một mối dùng chung bộ này, không phải cài hai lần.
+
+### Sao lưu
+
+`python3 scripts/sao-luu.py` gói tin nhắn và cấu hình việc rồi gửi vào kênh riêng đã tạo ở mục File lon. **Gói này không mã hoá**, ai vào được kênh đó đều đọc được. Thêm `--khong-gui` thì chỉ lưu ở `~/backup`.
+
+## Cập nhật
+
+```bash
+cd ~/zalo-tg && git pull && npm ci && npm run build && sudo systemctl restart zalo-tg
+```
+
+## Hay gặp
+
+| Hiện tượng | Cách xử lý |
+|---|---|
+| Bot không tạo chủ đề | Nhóm chưa bật Chủ đề, hoặc bot chưa có quyền quản lý chủ đề |
+| `409 Conflict` trong nhật ký | Có hai bot chạy cùng một mã. Tắt bớt một |
+| Zalo cứ bị thoát | Đang mở Zalo Web ở nơi khác bằng cùng nick |
+| Tin thoại từ Telegram không sang Zalo | Chưa cài `ffmpeg` |
+| Tệp lớn báo không gửi được | Làm mục File lon |
+
+## Sửa mã
+
+```bash
+npm run check     # kiểu dữ liệu, lint, bài thử
+```
+
+Tài liệu kỹ thuật của bản gốc: [tiếng Việt](docs/README.goc.vi.md), [tiếng Anh](docs/README.goc.en.md). Báo lỗi ở [Issues](https://github.com/pvl2k3/zalo-tg/issues), **đừng dán nhật ký còn tên người, số điện thoại, tin nhắn hay mã bí mật.**
+
+## Giấy phép
+
+[MIT](LICENSE). Dự án gốc của [williamcachamwri](https://github.com/williamcachamwri/zalo-tg) và những người đóng góp. Thư viện Zalo: [zca-js](https://github.com/RFS-ADRENO/zca-js) (MIT). Dự án không liên quan tới Zalo, VNG, Telegram hay Anthropic.

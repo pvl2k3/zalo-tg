@@ -1,28 +1,45 @@
 {
   "name": "zalo-tg",
   "version": "1.0.0",
-  "description": "Zalo ↔ Telegram bridge using Forum Topics",
+  "description": "Cầu nối Zalo ↔ Telegram, mỗi cuộc trò chuyện một topic. Bản mở rộng từ williamcachamwri/zalo-tg",
+  "private": true,
+  "license": "MIT",
+  "repository": "github:pvl2k3/zalo-tg",
+  "engines": {
+    "node": ">=22.13"
+  },
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "login-tg": "node scripts/login-tg.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src test",
+    "lint:fix": "eslint src test --fix",
+    "test": "npm run build && node --test test/format.test.mjs test/store.test.mjs test/sqlite.test.mjs test/mtproto.test.mjs test/antiloop.test.mjs test/todo.test.mjs test/backfill.test.mjs test/media.test.mjs test/anh-rong.test.mjs test/logger.test.mjs test/keepalive.test.mjs test/hoi-lich.test.mjs test/dieu-khien.test.mjs test/send-timeout.test.mjs test/cong-app.test.mjs test/rieng-anh.test.mjs test/quyen.test.mjs",
+    "check": "npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {
     "@types/qrcode": "^1.5.6",
     "axios": "^1.7.2",
     "dotenv": "^16.4.5",
     "image-size": "^2.0.2",
+    "input": "^1.0.1",
     "qrcode": "^1.5.4",
     "qrcode-terminal": "^0.12.0",
     "telegraf": "^4.16.3",
+    "teleproto": "^1.228.5",
     "zca-js": "^2.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@types/image-size": "^0.7.0",
     "@types/node": "^20.14.0",
     "@types/qrcode-terminal": "^0.12.2",
+    "eslint": "^9.39.5",
     "tsx": "^4.15.6",
-    "typescript": "^5.4.5"
+    "typescript": "^5.4.5",
+    "typescript-eslint": "^8.67.0"
   }
 }

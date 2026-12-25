@@ -13,6 +13,8 @@ const J = JSON.stringify;
 
 /** tên việc → [cách gọi, máy chủ, đường, dựng tham số từ mã máy và yêu cầu]. Cách gọi URL: gửi POST mà tham số nằm trên địa chỉ. */
 export const VIEC_RIENG: Record<string, [('GET' | 'POST' | 'URL'), string, string | ((p: any) => string), DungThamSo]> = {
+  mmKinNhan:    ['POST', 'chat_e2e', '/api/e2ee/pc/t/message/delivered', (m, p) => ({ msgInfos: J({ seen: 0, data: p.ds }) })],
+  mmGid:        ['GET',  'profile', '/api/gid/decrypt', (m, p) => ({ globalUids: J(p.ds) })],
   mmChan:       ['GET',  'friend', '/api/friend/blocklistv2', (m, p) => ({ page: p.trang || 1, count: 50, avatar: 75 })],
   mmBoGoiY:     ['POST', 'friend', '/api/friend/recommendsv2/remove', (m, p) => ({ uid: p.uid, src: p.src, type: p.type })],
   mmDsGhim:     ['GET',  'group_board', '/api/board/pin/list', (m, p) => ({ groupId: p.id, boardVersion: 0, imei: m })],

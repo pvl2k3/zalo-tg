@@ -22,6 +22,8 @@ import {
   topicName, truncate, escapeHtml, linkHtml, chunk, humanSize,
   TG_MEDIA_GROUP_MAX, TG_UPLOAD_MAX,
 } from '../utils/format.js';
+import { chuTin } from '../utils/chu-tin.js';
+import { daThuHoi, raTin, vaoTin } from './gui-bu.js';
 import { msgStore, userCache, pollStore, sentMsgStore, zaloAlbumStore, selfInfo, echoSeenStore, type ZaloQuoteData, type ZaloAlbumFlushBuf } from '../store.js';
 
 // ── Bank card HTML parser ────────────────────────────────────────────────────
@@ -550,6 +552,7 @@ export function setupZaloHandler(api: ZaloAPI): void {
       captureMedia({ msgId: msg.data.msgId, msgType, content: msg.data.content });
       // Nhắc việc: ghi tin vào data/todo-inbound.jsonl NGAY, kể cả khi chuyển Telegram lỗi sau đó
       recordInbound(msg);
+      vaoTin(msg.data.msgId);
 
       // Topic của hội thoại này đã bị xoá trên Telegram → không chuyển nữa
       // (nhắc việc ở trên vẫn ghi nhận bình thường). Xem noteTopicSendError().
@@ -707,7 +710,7 @@ export function setupZaloHandler(api: ZaloAPI): void {
 
       // ── 1. Plain text ──────────────────────────────────────────────────────
       if (msgType === ZALO_MSG_TYPES.TEXT || (text !== null)) {
-        const body = text ?? (typeof msg.data.content === 'string' ? msg.data.content : '');
+        const body = text ?? chuTin(msg.data.content);
         if (!body.trim()) return;
         const mentions = msg.data.mentions;
         const bodyHtml = mentions?.length
@@ -1387,6 +1390,7 @@ export function setupZaloHandler(api: ZaloAPI): void {
       }
     } finally {
       // Mọi đường thoát (return sớm, throw) đều đi qua đây → không rò file tạm.
+      raTin(msg.data.msgId);
       void discardEarlyDl();
     }
   });
@@ -1406,6 +1410,7 @@ export function setupZaloHandler(api: ZaloAPI): void {
 
       const tgMsgId = msgStore.getTgMsgIdFuzzy(zaloMsgId);
       if (tgMsgId === undefined) {
+        daThuHoi(zaloMsgId);
         console.log(`[ZaloHandler] Undo: no TG mapping for zaloMsgId=${zaloMsgId}`);
         return;
       }

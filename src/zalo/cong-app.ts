@@ -13,11 +13,13 @@
  *   bot → app khi vừa nối:  {chao:1, uid, viec:[…], ok}
  *   app → bot:              {id, m:'tên việc', a:[tham số]}
  *   bot → app:              {id, ok:1, v} hoặc {id, e:'lỗi', code}
- *   bot → app khi có chuyện: {k:'message'|'typing'|…, d:[…]} và {k:'noi', ok}
+ *   bot → app khi có chuyện: {k:'message'|'typing'|…, d:[…]}, {k:'noi', ok} và {k:'mm_ong'} (có dòng mới trong data/ong.jsonl)
  */
 import { chmodSync, lstatSync, unlinkSync } from 'node:fs';
 import net from 'node:net';
+import path from 'node:path';
 import type { ZaloAPI } from './types.js';
+import { datOng, ngheOng, themOng } from './ong.js';
 import { themRieng, VIEC_RIENG } from './rieng.js';
 
 export const VIEC: ReadonlySet<string> = new Set([
@@ -28,7 +30,7 @@ export const VIEC: ReadonlySet<string> = new Set([
   'getMute', 'getPendingGroupMembers', 'getPinConversations', 'getPollDetail', 'getQR', 'getQuickMessageList', 'getSentFriendRequest',
   'getSettings', 'getUnreadMark', 'getUserInfo', 'lastOnline', 'searchSticker',
   // tin nhắn
-  'sendMessage', 'sendSticker', 'sendCard', 'sendBankCard', 'sendVoice', 'uploadAttachment', 'addReaction', 'undo', 'deleteMessage', 'sendSeenEvent',
+  'sendMessage', 'sendSticker', 'sendCard', 'sendBankCard', 'sendVoice', 'sendVideo', 'uploadAttachment', 'addReaction', 'undo', 'deleteMessage', 'sendSeenEvent',
   // cuộc trò chuyện
   'setPinnedConversations', 'setMute', 'updateArchivedChatList', 'addUnreadMark', 'removeUnreadMark', 'setHiddenConversations',
   'updateHiddenConversPin', 'deleteChat', 'sendReport', 'updateAutoDeleteChat', 'updateLabels',
@@ -42,6 +44,8 @@ export const VIEC: ReadonlySet<string> = new Set([
   'changeFriendAlias', 'updateProfile', 'updateProfileBio', 'changeAccountAvatar', 'updateSettings',
   // tệp lớn: xem mức của nick, gửi từng khúc, huỷ giữa chừng
   'mmMucTep', 'mmTepLon', 'mmThoiTep', 'mmMucAnh', 'mmGuiAnh',
+  // tin mã hoá đầu cuối và tin cũ từ điện thoại: bot chỉ chuyển khung, xem ong.ts
+  'mmOngGui', 'mmOngTin',
   'mmToi', ...Object.keys(VIEC_RIENG),
 ]);
 
@@ -100,7 +104,7 @@ async function lam(s: net.Socket, dong: string): Promise<void> {
   if (!a) { gui(s, { id, e: 'Bot chưa đăng nhập Zalo' }); return; }
   if (typeof a[m] !== 'function') { gui(s, { id, e: 'Zalo 1 chưa có chức năng này' }); return; }
   // Việc thay đổi gì đó thì ghi lại tên việc trong log (không ghi nội dung) để sau này còn tra được
-  const doc = /^(get|find|fetch|last|search|mmDs|mmChan|mmToi|mmMucTep|mmMucAnh|mmTimGif)/.test(m) || m === 'sendSeenEvent';
+  const doc = /^(get|find|fetch|last|search|mmDs|mmChan|mmToi|mmMucTep|mmMucAnh|mmTimGif|mmOng|mmKin|mmGid)/.test(m) || m === 'sendSeenEvent';
   let hen: ReturnType<typeof setTimeout> | undefined;
   try {
     const v = await Promise.race([
@@ -146,6 +150,7 @@ function nhanKhach(s: net.Socket): void {
 
 /** Mở cổng. Lỗi thì chỉ ghi log: bot vẫn phải chuyển tin bình thường dù không có cổng. */
 export async function moCongApp(duong: string): Promise<boolean> {
+  datOng(path.dirname(duong));
   if (server) return true;
   if (process.platform === 'win32') return false;
   try { if (lstatSync(duong).isSocket()) unlinkSync(duong); } catch { /* chưa có */ }
@@ -171,6 +176,7 @@ export function ganApi(moi: ZaloAPI): void {
   if (api === moi) return;
   api = moi; dangNoi = false;
   themRieng(moi);
+  try { themOng(moi); ngheOng(moi, () => { if (api === moi) baoHet({ k: 'mm_ong' }); }); } catch (err) { console.warn('[App] Không mở được đường ống:', err); }
   const l = moi.listener as any;
   for (const k of SU_KIEN) l.on(k, (d: unknown) => { if (api === moi && khach.size) baoHet({ k, d: [gon(k, d)] }); });
   l.on('connected', () => { if (api !== moi) return; dangNoi = true; baoHet({ k: 'noi', ok: true }); });

@@ -4,6 +4,7 @@ import { unlink, rmdir, readdir, stat } from 'fs/promises';
 import { spawn } from 'child_process';
 import path from 'path';
 import os from 'os';
+import { moTepKin } from '../zalo/tep-kin.js';
 
 const TMP_DIR = path.join(os.tmpdir(), 'zalo-tg');
 const FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg';
@@ -163,7 +164,9 @@ async function downloadOnce(url: string, filePath: string): Promise<void> {
     resp.data.on('aborted', () => fail(new Error('kết nối bị cắt giữa chừng')));
     writer.on('error', fail);
     writer.on('finish', () => { if (!settled) { settled = true; resolve(); } });
-    resp.data.pipe(writer);
+    // Cuộc trò chuyện mã hoá đầu cuối: thứ tải về là bản mã, mở ngay trên đường ghi xuống đĩa
+    const kin = moTepKin(url);
+    if (kin) { kin.on('error', fail); resp.data.pipe(kin).pipe(writer); } else resp.data.pipe(writer);
   });
 
   const size = (await stat(filePath)).size;

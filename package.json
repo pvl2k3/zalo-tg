@@ -17,7 +17,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src test",
     "lint:fix": "eslint src test --fix",
-    "test": "npm run build && node --test test/format.test.mjs test/store.test.mjs test/sqlite.test.mjs test/mtproto.test.mjs test/antiloop.test.mjs test/todo.test.mjs test/backfill.test.mjs test/media.test.mjs test/anh-rong.test.mjs test/logger.test.mjs test/keepalive.test.mjs test/hoi-lich.test.mjs test/dieu-khien.test.mjs test/send-timeout.test.mjs test/cong-app.test.mjs test/rieng-anh.test.mjs test/quyen.test.mjs",
+    "test": "npm run build && node --test test/format.test.mjs test/store.test.mjs test/sqlite.test.mjs test/mtproto.test.mjs test/antiloop.test.mjs test/todo.test.mjs test/backfill.test.mjs test/media.test.mjs test/anh-rong.test.mjs test/logger.test.mjs test/keepalive.test.mjs test/hoi-lich.test.mjs test/dieu-khien.test.mjs test/send-timeout.test.mjs test/gui-bu.test.mjs test/cong-app.test.mjs test/rieng-anh.test.mjs test/ong.test.mjs test/quyen.test.mjs",
     "check": "npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {

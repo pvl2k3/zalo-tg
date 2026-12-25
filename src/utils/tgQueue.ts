@@ -4,16 +4,23 @@
  * Allows up to CONCURRENCY calls in-flight simultaneously for low latency.
  * On 429 Too Many Requests: the failing call is re-queued after retry_after,
  * and all subsequent calls wait out the same pause window.
+ * On a dropped connection (ECONNRESET, timeout, 502/504…): the same call is sent again,
+ * see loi-mang.ts. Worst case is a rare duplicate, which beats a lost message.
  */
+import { laLoiMang } from './loi-mang.js';
 
 interface QueueItem {
   fn: () => Promise<unknown>;
   resolve: (v: unknown) => void;
   reject:  (e: unknown) => void;
   retries: number;
+  /** Số lần đã gửi lại vì đứt mạng */
+  dut: number;
 }
 
 const MAX_RETRIES  = 5;
+/** Nghỉ trước mỗi lần gửi lại khi đứt mạng, tổng khoảng 19 phút: Telegram hỏng một lúc thì ảnh, tệp cũng không mất */
+const NGHI_DUT = (process.env.TG_NGHI_DUT ?? '500,2000,5000,15000,40000,60000,120000,300000,600000').split(',').map(Number);
 const CONCURRENCY  = 5;   // max simultaneous in-flight TG calls
 const _queue: QueueItem[] = [];
 let   _active    = 0;
@@ -59,6 +66,10 @@ async function runOne(item: QueueItem): Promise<void> {
       _pauseUntil = Math.max(_pauseUntil, Date.now() + delay);
       // Re-queue at the front so it goes next once the pause expires
       _queue.unshift({ ...item, retries: item.retries + 1 });
+    } else if (laLoiMang(err) && item.dut < NGHI_DUT.length) {
+      const nghi = NGHI_DUT[item.dut] ?? 0;
+      if (item.dut > 0) console.warn(`[TGQueue] Telegram đứt nối, gửi lại lần ${item.dut + 1} sau ${nghi / 1000} giây`);
+      setTimeout(() => { _queue.unshift({ ...item, dut: item.dut + 1 }); scheduleNext(); }, nghi);
     } else {
       item.reject(err);
     }
@@ -71,7 +82,7 @@ async function runOne(item: QueueItem): Promise<void> {
 /** Enqueue a Telegram API call. Returns a promise that resolves/rejects when done. */
 export function tgQueue<T>(fn: () => Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    _queue.push({ fn: fn as () => Promise<unknown>, resolve: resolve as (v: unknown) => void, reject, retries: 0 });
+    _queue.push({ fn: fn as () => Promise<unknown>, resolve: resolve as (v: unknown) => void, reject, retries: 0, dut: 0 });
     scheduleNext();
   });
 }

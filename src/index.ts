@@ -5,8 +5,9 @@ installFileLogger();
 import './utils/net-fix.js';
 
 import { getZaloApi } from './zalo/client.js';
-import { setupZaloHandler } from './zalo/handler.js';
-import { tgBot, syncTelegramCommands } from './telegram/bot.js';
+import { noteTopicSendError, setupZaloHandler } from './zalo/handler.js';
+import { batGuiBu } from './zalo/gui-bu.js';
+import { tg, tgBot, syncTelegramCommands } from './telegram/bot.js';
 import { setupTelegramHandler } from './telegram/handler.js';
 import { setupTodo, startTodoTimers, stopTodoTimers } from './todo/index.js';
 import { attachBackfill, stopBackfill } from './todo/backfill.js';
@@ -56,6 +57,8 @@ async function startZalo(api: Awaited<ReturnType<typeof getZaloApi>>): Promise<v
     .catch((err: unknown) => console.warn('[Boot] fetchAccountInfo failed:', err));
 
   setupZaloHandler(api);
+  // Tin chữ nhận rồi mà chưa lên được Telegram thì vài phút sau tự gửi bù (zalo/gui-bu.ts)
+  batGuiBu((c, t, x) => tg.sendMessage(c, t, x), noteTopicSendError);
   // Lấy bù tin Zalo gửi tới lúc bot tắt / mất kết nối (xem todo/backfill.ts).
   // Gắn TRƯỚC listener.start() để bắt được sự kiện 'connected' đầu tiên.
   try { attachBackfill(api); } catch (err) { console.warn('[Boot] attachBackfill lỗi:', err); }

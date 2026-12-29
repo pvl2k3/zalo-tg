@@ -25,6 +25,8 @@ export const VIEC_RIENG: Record<string, [('GET' | 'POST' | 'URL'), string, strin
   mmCaiNhom:    ['GET',  'group', '/api/group/setting/update', (m, p) => ({ ...p.dat, blocked_members: [], grid: p.id, imei: m })],
   mmGhimRieng:  ['GET',  'friend_board', '/api/friendboard/create', (m, p) => ({ conversationId: p.id, topic: { color: -16777216, duration: -1, emoji: '', params: J(p.tin), repeat: 0, startTime: -1, type: 2, src: -1, pinAct: 1 }, version: 0, lang: 'vi' })],
   mmBoGhimRieng: ['GET', 'friend_board', '/api/friendboard/multi_unpin', (m, p) => ({ conversationId: p.id, topics: [{ topicId: p.muc, topicType: p.loai }], version: p.ver, lang: 'vi' })],
+  // Các bộ nhãn dán tài khoản đang có, chỉ đọc
+  mmDanToi:     ['GET',  'sticker', '/api/message/sticker/personalized/list', (m) => ({ imei: m })],
   // Ảnh động: tìm, danh sách đang được dùng nhiều, gửi
   mmTimGif:     ['GET',  'sticker', '/api/message/giphy/search', (m, p) => ({ keyword: p.q, offset: p.tu || 0, limit: p.n || 20 })],
   mmDsGif:      ['GET',  'sticker', '/api/message/giphy/trending', (m, p) => ({ offset: p.tu || 0, limit: p.n || 20, imei: m })],

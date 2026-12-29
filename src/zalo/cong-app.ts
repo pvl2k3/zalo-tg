@@ -29,6 +29,7 @@ export const VIEC: ReadonlySet<string> = new Set([
   'getGroupInviteBoxList', 'getGroupLinkDetail', 'getGroupLinkInfo', 'getHiddenConversations', 'getLabels', 'getListBoard', 'getListReminder',
   'getMute', 'getPendingGroupMembers', 'getPinConversations', 'getPollDetail', 'getQR', 'getQuickMessageList', 'getSentFriendRequest',
   'getSettings', 'getUnreadMark', 'getUserInfo', 'lastOnline', 'searchSticker',
+  'getAliasList', 'getRelatedFriendGroup', 'getStickerCategoryInfo',   // tên gợi nhớ, nhóm chung với một người, thông tin một bộ nhãn dán
   // tin nhắn
   'sendMessage', 'sendSticker', 'sendCard', 'sendBankCard', 'sendVoice', 'sendVideo', 'uploadAttachment', 'addReaction', 'undo', 'deleteMessage', 'sendSeenEvent',
   // cuộc trò chuyện
@@ -104,7 +105,7 @@ async function lam(s: net.Socket, dong: string): Promise<void> {
   if (!a) { gui(s, { id, e: 'Bot chưa đăng nhập Zalo' }); return; }
   if (typeof a[m] !== 'function') { gui(s, { id, e: 'Zalo 1 chưa có chức năng này' }); return; }
   // Việc thay đổi gì đó thì ghi lại tên việc trong log (không ghi nội dung) để sau này còn tra được
-  const doc = /^(get|find|fetch|last|search|mmDs|mmChan|mmToi|mmMucTep|mmMucAnh|mmTimGif|mmOng|mmKin|mmGid)/.test(m) || m === 'sendSeenEvent';
+  const doc = /^(get|find|fetch|last|search|mmDs|mmChan|mmToi|mmMucTep|mmMucAnh|mmTimGif|mmDanToi|mmOng|mmKin|mmGid)/.test(m) || m === 'sendSeenEvent';
   let hen: ReturnType<typeof setTimeout> | undefined;
   try {
     const v = await Promise.race([

@@ -30,6 +30,7 @@ export const VIEC: ReadonlySet<string> = new Set([
   'getMute', 'getPendingGroupMembers', 'getPinConversations', 'getPollDetail', 'getQR', 'getQuickMessageList', 'getSentFriendRequest',
   'getSettings', 'getUnreadMark', 'getUserInfo', 'lastOnline', 'searchSticker',
   'getAliasList', 'getRelatedFriendGroup', 'getStickerCategoryInfo',   // tên gợi nhớ, nhóm chung với một người, thông tin một bộ nhãn dán
+  'getFullAvatar',   // ảnh đại diện bản gốc, để xem to, tải về
   // tin nhắn
   'sendMessage', 'sendSticker', 'sendCard', 'sendBankCard', 'sendVoice', 'sendVideo', 'uploadAttachment', 'addReaction', 'undo', 'deleteMessage', 'sendSeenEvent',
   // cuộc trò chuyện
